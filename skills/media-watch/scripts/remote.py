@@ -53,11 +53,22 @@ def _client():
 
 
 def _status(exc: BaseException) -> int | None:
-    for e in (exc, exc.__cause__):
-        resp = getattr(e, "response", None)
-        code = getattr(resp, "status_code", None)
+    """HTTP status from the exception chain (__cause__ and __context__).
+
+    The SDK sometimes wraps the requests.HTTPError implicitly, e.g. a TypeError
+    while building SupadataError leaves the HTTPError only in __context__.
+    """
+    seen = set()
+    stack = [exc]
+    while stack:
+        e = stack.pop()
+        if e is None or id(e) in seen:
+            continue
+        seen.add(id(e))
+        code = getattr(getattr(e, "response", None), "status_code", None)
         if code is not None:
             return code
+        stack += [e.__cause__, e.__context__]
     return None
 
 

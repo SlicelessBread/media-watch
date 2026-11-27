@@ -187,3 +187,29 @@ def test_parse_chapters_valid():
 @pytest.mark.parametrize("desc", ["0:00 Only one", "0:30 A\n1:00 B", "", None, "0:00 A\n5:00 B\n2:00 C"])
 def test_parse_chapters_rejects(desc):
     assert remote.parse_description_chapters(desc) == []
+
+
+def _implicit_http_error(code):
+    """Mimic the SDK failing to build SupadataError: TypeError with HTTPError in __context__."""
+    resp = requests.Response()
+    resp.status_code = code
+    try:
+        try:
+            raise requests.HTTPError(response=resp)
+        except requests.HTTPError:
+            raise TypeError("SupadataError.__init__() missing 'details'")
+    except TypeError as e:
+        return e
+
+
+def test_status_found_in_context_429_retries_then_quota(fake):
+    c = fake(transcript=_implicit_http_error(429))
+    with pytest.raises(remote.QuotaError):
+        remote.supadata_transcript(URL)
+    assert len(c.calls) == 2
+
+
+def test_status_found_in_context_401_is_auth(fake):
+    fake(metadata=_implicit_http_error(401))
+    with pytest.raises(remote.AuthError):
+        remote.supadata_metadata(URL)
