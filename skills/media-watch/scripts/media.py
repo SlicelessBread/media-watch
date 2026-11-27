@@ -86,7 +86,7 @@ def extract_frames(path: str, outdir: str, n: int, width: int = 960,
         ts = start + span * (i + 0.5) / n
         name = f"f_{i + 1:03d}.jpg"
         r = _run([ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{ts:.3f}",
-                  "-i", str(path), "-frames:v", "1", "-vf", f"scale={width}:-2",
+                  "-i", str(path), "-frames:v", "1", "-vf", f"scale='min(iw,{width})':-2",
                   "-q:v", "3", str(out / name)])
         if r.returncode == 0 and (out / name).exists():
             frames.append((name, round(ts, 2)))

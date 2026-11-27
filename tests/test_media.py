@@ -43,3 +43,8 @@ def test_extract_audio(media, tmp_path):
     wav = m.extract_audio(media["tone"], tmp_path / "a.wav")
     info = m.probe(wav)
     assert info["has_audio"] and not info["has_video"]
+
+
+def test_extract_frames_never_upscales(media, tmp_path):
+    frames = m.extract_frames(media["clip"], tmp_path / "frames", 1, width=1280)
+    assert m.probe(tmp_path / "frames" / frames[0][0])["width"] == 320  # source is 320 px wide
