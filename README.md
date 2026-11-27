@@ -1,24 +1,76 @@
 # media-watch
 
-Claude plugin that lets Claude watch and listen to any video, audio file or link:
-local Whisper transcript, keyframes, contact sheet, scene cuts, and Claude-written chapters.
-When a link can't be downloaded (YouTube blocks most cloud IPs), it falls back to
-YouTube's thumbnails plus a Supadata free-plan transcript and the creator's chapters.
+[![Powered by Supadata](https://img.shields.io/badge/Powered%20by-Supadata-2ea44f)](https://supadata.ai)
+![License: MIT](https://img.shields.io/badge/license-MIT-blue)
+
+A Claude plugin that lets Claude **watch and listen** to any video, audio file or link.
+
+- **Local files and downloadable links** go through yt-dlp, ffmpeg and local
+  [faster-whisper](https://github.com/SYSTRAN/faster-whisper). You get:
+  - a timestamped transcript
+  - keyframes and a contact sheet
+  - scene cuts
+  - chapters that Claude writes from all of the above
+- **Links that can't be downloaded** (YouTube blocks most cloud IPs) fall back to:
+  - YouTube's own thumbnails
+  - the creator's chapters, read from the video description
+  - a transcript from the [Supadata](https://supadata.ai) Python SDK
+
+Credit safety: the Supadata path asks for existing captions only, which costs 1 credit, plus 1 credit
+for metadata. It switches to AI transcription (about 2 credits per minute) only when you pass
+`--ai-transcript`. Errors are handled like this:
+- **Rate limit:** retried once.
+- **Quota used up:** the run stops with exit code 5 and is never retried.
 
 ## Install
 
-1. Build: `bash scripts/build_plugin.sh` → `dist/media-watch.plugin`.
-2. Upload the `.plugin` in claude.ai (Customize → Plugins). It syncs into every session.
-3. Dependencies are installed on demand: the skill runs
-   `pip install -q faster-whisper==1.2.1 av==15.1.0 yt-dlp` the first time it is used in a session.
-4. Optional, for blocked links: create a free Supadata account (no card), then add the
-   API key as a network secret for host `api.supadata.ai`, header `x-api-key`.
+1. Build the plugin: `bash scripts/build_plugin.sh`. This writes `dist/media-watch.plugin`.
+2. Upload the `.plugin` in claude.ai (Customize → Plugins).
+3. Dependencies are installed on demand. The first time the skill runs in a session, it installs:
+   ```bash
+   pip install -q faster-whisper==1.2.1 av==15.1.0 yt-dlp supadata
+   ```
+   It also needs ffmpeg on PATH. `av` is pinned because newer PyAV breaks faster-whisper 1.2.1.
+4. Optional, for blocked links: create a free Supadata account. Then add the API key either way:
+   - **Claude cloud sessions:** as a network secret for host `api.supadata.ai`, header `x-api-key`. The key never enters the container.
+   - **Anywhere else:** in the `SUPADATA_API_KEY` environment variable.
 
 ## Use
 
 Ask Claude to "watch", "listen to", "transcribe" or "chapter" a file or URL.
-CLI: `python3 skills/media-watch/scripts/mw.py <path-or-url> [--lang it] [--model medium]`.
+
+CLI:
+
+```bash
+python3 skills/media-watch/scripts/mw.py <path-or-url> [--lang it] [--model medium] \
+  [--start MM:SS --end MM:SS] [--frames N] [--no-audio] [--remote] [--ai-transcript]
+```
+
+`meta.json` is printed on stdout, and every artifact lands in the workdir:
+- `transcript.{md,txt,json}`
+- `frames/`, `sheet.jpg` and `scenes.json`
+- for blocked links: `thumbs/` and `description_chapters.json`
+
+Exit codes:
+
+| Code | Meaning |
+|---|---|
+| 0 | ok |
+| 2 | bad input |
+| 3 | missing dependency |
+| 4 | Supadata auth |
+| 5 | Supadata quota |
+| 6 | IO |
 
 ## Develop
 
-`python3 -m pytest` (add `-m "not slow"` to skip Whisper-model tests).
+```bash
+python3 -m pytest            # all tests (Whisper "slow" tests download the tiny model)
+python3 -m pytest -m "not slow"
+```
+
+Design notes: [docs/design.md](docs/design.md).
+
+## License
+
+MIT, see [LICENSE](LICENSE).

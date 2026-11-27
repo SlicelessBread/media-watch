@@ -1,24 +1,31 @@
 """Fallbacks for links we cannot download: YouTube thumbnails + Supadata (free tier).
 
-The Supadata key is injected by the environment's network proxy for api.supadata.ai,
-so requests here carry a placeholder header. Set SUPADATA_API_KEY to override locally.
+Supadata is called through its official Python SDK (`pip install supadata`).
+In Claude cloud sessions the API key is injected by the network proxy for
+api.supadata.ai, so the client is built with a placeholder; elsewhere set
+SUPADATA_API_KEY.
+
+Credit safety: the SDK defaults to mode="auto" (AI transcription, ~2 credits/min).
+Every call here passes the mode explicitly: "native" (1 credit) unless ai=True.
 """
 from __future__ import annotations
 
+import dataclasses
 import http.client
 import json
 import os
 import re
 import time
 import urllib.error
-import urllib.parse
 import urllib.request
 from pathlib import Path
 
-API = "https://api.supadata.ai/v1"
+from media import MissingDep
+
 THUMBS = ["maxresdefault", "hq1", "hq2", "hq3"]  # ~start, 25%, 50%, 75%
 POLL_INTERVAL_S = 3
 POLL_MAX_S = 300
+QUOTA_MSG = "Supadata free quota used up; resets monthly."
 
 
 class AuthError(RuntimeError):
@@ -33,32 +40,84 @@ class RemoteError(RuntimeError):
     pass
 
 
-def _get(url: str, timeout: int = 60) -> tuple[int, bytes]:
-    req = urllib.request.Request(url, headers={
-        "x-api-key": os.environ.get("SUPADATA_API_KEY", "proxy"),
-        "User-Agent": "media-watch/0.1"})
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return resp.status, resp.read()
-    except urllib.error.HTTPError as e:
-        return e.code, e.read() or b""
-    except (urllib.error.URLError, OSError, http.client.HTTPException) as e:
-        raise RemoteError(f"network error talking to Supadata: {e}") from e
+class _Unavailable(Exception):
+    """Supadata has no transcript for this video (HTTP 206)."""
 
 
-def _check(status: int, body: bytes) -> dict:
-    if status == 401 or status == 403:
-        raise AuthError("Supadata rejected the API key (401/403). Add it via the credential form for api.supadata.ai.")
-    if status in (402, 429):
-        raise QuotaError("Supadata free quota used up; resets monthly.")
+def _client():
     try:
-        data = json.loads(body or b"{}")
-    except json.JSONDecodeError:
-        data = {}
-    if status >= 400:
-        msg = data.get("message") or data.get("error") or body[:200].decode("utf-8", "replace")
-        raise RemoteError(f"Supadata HTTP {status}: {msg}")
-    return data
+        from supadata import Supadata
+    except ImportError as e:
+        raise MissingDep("supadata SDK not installed") from e
+    return Supadata(api_key=os.environ.get("SUPADATA_API_KEY", "proxy"))
+
+
+def _status(exc: BaseException) -> int | None:
+    for e in (exc, exc.__cause__):
+        resp = getattr(e, "response", None)
+        code = getattr(resp, "status_code", None)
+        if code is not None:
+            return code
+    return None
+
+
+RATE_LIMIT_WAIT_S = 1.5  # free plan: 1 request/second
+
+
+def _call(fn, *args, _sleep=time.sleep, **kwargs):
+    """Run one SDK call and map its failures onto this module's exceptions.
+
+    A 429 is usually the per-second rate limit (rejected requests are not billed):
+    wait and retry exactly once. A second 429, or a 402, is treated as quota.
+    """
+    try:
+        return fn(*args, **kwargs)
+    except MissingDep:
+        raise
+    except Exception as first:
+        if _status(first) != 429:
+            _raise_mapped(first)
+    _sleep(RATE_LIMIT_WAIT_S)
+    try:
+        return fn(*args, **kwargs)
+    except Exception as e:
+        _raise_mapped(e)
+
+
+def _raise_mapped(e: BaseException):
+    code = _status(e)
+    err = getattr(e, "error", None)
+    if code in (401, 403) or err in ("unauthorized", "invalid-api-key", "forbidden"):
+        raise AuthError("Supadata rejected the API key (401/403). Add it via the credential "
+                        "form for api.supadata.ai, or set SUPADATA_API_KEY.") from e
+    if code in (402, 429) or err in ("limit-exceeded", "upgrade-required", "quota-exceeded"):
+        raise QuotaError(QUOTA_MSG) from e
+    if err == "transcript-unavailable" or code == 206:
+        raise _Unavailable() from e
+    raise RemoteError(f"Supadata request failed: {e}") from e
+
+
+def _as_dict(obj) -> dict:
+    """SDK dataclass/dict -> plain JSON-safe dict (datetimes become ISO strings)."""
+    if dataclasses.is_dataclass(obj):
+        obj = dataclasses.asdict(obj)
+    if not isinstance(obj, dict):
+        return {}
+    return json.loads(json.dumps(obj, default=lambda o: o.isoformat() if hasattr(o, "isoformat") else str(o)))
+
+
+def _segments(content) -> list[dict]:
+    if isinstance(content, str):
+        return [{"start": 0.0, "end": 0.0, "text": content.strip()}] if content.strip() else []
+    segs = []
+    for c in content or []:
+        c = _as_dict(c)
+        text = (c.get("text") or "").strip()
+        if text:
+            off, dur = c.get("offset") or 0, c.get("duration") or 0
+            segs.append({"start": round(off / 1000, 2), "end": round((off + dur) / 1000, 2),
+                         "text": text})
+    return segs
 
 
 def fetch_thumbnails(video_id: str, outdir: str) -> list[str]:
@@ -83,44 +142,41 @@ def supadata_transcript(url: str, lang: str | None = None, ai: bool = False,
                         sleep=time.sleep) -> dict:
     """Return {language, segments:[{start,end,text}], available_langs, source}.
 
-    mode=native (1 credit) unless ai=True (mode=auto, ~2 credits/min).
+    mode="native" (1 credit) unless ai=True (mode="auto", ~2 credits/min).
     """
-    q = {"url": url, "mode": "auto" if ai else "native", "text": "false"}
-    if lang and lang != "auto":
-        q["lang"] = lang
-    status, body = _get(f"{API}/transcript?{urllib.parse.urlencode(q)}")
-    data = _check(status, body)
-    if status == 202 and data.get("jobId"):
-        job = data["jobId"]
-        waited = 0
-        while True:
-            if waited >= POLL_MAX_S:
-                raise RemoteError(f"Supadata job {job} still running after {POLL_MAX_S}s")
-            sleep(POLL_INTERVAL_S)
-            waited += POLL_INTERVAL_S
-            s2, b2 = _get(f"{API}/transcript/{urllib.parse.quote(job)}")
-            data = _check(s2, b2)
-            state = data.get("status")
-            if state == "failed":
-                raise RemoteError(f"Supadata job failed: {data.get('error')}")
-            if state in (None, "completed") and "content" in data:
-                break
-    content = data.get("content") or []
-    if isinstance(content, str):
-        segments = [{"start": 0.0, "end": 0.0, "text": content.strip()}] if content.strip() else []
-    else:
-        segments = [{"start": round(c.get("offset", 0) / 1000, 2),
-                     "end": round((c.get("offset", 0) + c.get("duration", 0)) / 1000, 2),
-                     "text": (c.get("text") or "").strip()}
-                    for c in content if (c.get("text") or "").strip()]
-    return {"language": data.get("lang"), "segments": segments,
-            "available_langs": data.get("availableLangs", []),
-            "source": "supadata-ai" if ai else "supadata-captions"}
+    client = _client()
+    source = "supadata-ai" if ai else "supadata-captions"
+    lang = None if lang in (None, "", "auto") else lang
+    try:
+        result = _call(client.transcript, url=url, lang=lang, text=False,
+                       mode="auto" if ai else "native")
+        job_id = getattr(result, "job_id", None)
+        if job_id:
+            waited = 0
+            while True:
+                if waited >= POLL_MAX_S:
+                    raise RemoteError(f"Supadata job {job_id} still running after {POLL_MAX_S}s")
+                sleep(POLL_INTERVAL_S)
+                waited += POLL_INTERVAL_S
+                data = _call(client._request, "GET", f"/transcript/{job_id}")
+                state = data.get("status")
+                if state == "failed":
+                    raise RemoteError(f"Supadata job failed: {data.get('error')}")
+                if state in (None, "completed") and "content" in data:
+                    result = data
+                    break
+    except _Unavailable:
+        return {"language": None, "segments": [], "available_langs": [], "source": source}
+    d = _as_dict(result)
+    return {"language": d.get("lang"), "segments": _segments(d.get("content")),
+            "available_langs": d.get("available_langs") or [], "source": source}
 
 
 def supadata_metadata(url: str) -> dict:
-    status, body = _get(f"{API}/metadata?{urllib.parse.urlencode({'url': url})}")
-    return _check(status, body)
+    try:
+        return _as_dict(_call(_client().metadata, url))
+    except _Unavailable as e:
+        raise RemoteError("Supadata has no metadata for this URL") from e
 
 
 _CHAPTER = re.compile(r"^\s*[\(\[]?((?:\d{1,2}:)?\d{1,2}:\d{2})[\)\]]?\s*[-–—:|.]?\s*(.+?)\s*$")

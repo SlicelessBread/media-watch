@@ -55,7 +55,8 @@ One-line summary, then chapters, then whatever the user asked. Cite evidence as
 ## Blocked links and credits (Supadata free plan)
 
 Cloud IPs are often blocked by YouTube. Then mw.py automatically:
-thumbnails (free) -> Supadata metadata (1 credit) -> Supadata captions (1 credit).
+thumbnails (free) -> Supadata metadata (1 credit) -> Supadata captions (1 credit), via the
+Supadata Python SDK. A 429 rate limit is retried once after 1.5 s.
 The free plan has 100 credits/month and no card, so it cannot charge.
 
 - No captions -> `hints` says so. **Do not re-run with `--ai-transcript` on your own.**
@@ -63,7 +64,8 @@ The free plan has 100 credits/month and no card, so it cannot charge.
   and offer the alternative: upload the file, which is free and also gives real keyframes.
 - Exit 5 = monthly quota used up: tell the user, suggest uploading the file. Don't retry.
 - Exit 4 = key missing/rejected: the key is added via the environment's credential form
-  for host `api.supadata.ai`, header `x-api-key` (never paste it in chat).
+  for host `api.supadata.ai`, header `x-api-key` (never paste it in chat); outside
+  Claude cloud, set the `SUPADATA_API_KEY` environment variable.
 
 ## Exit codes
 
@@ -75,7 +77,7 @@ Dependencies are deliberately not preinstalled. On exit 3, install once in this 
 and re-run the same command (once; if it fails again, report the error):
 
 ```bash
-pip install -q faster-whisper==1.2.1 av==15.1.0 yt-dlp
+pip install -q faster-whisper==1.2.1 av==15.1.0 yt-dlp supadata
 ```
 
 ffmpeg must be on PATH. The `av` pin matters: newer PyAV breaks faster-whisper 1.2.1.

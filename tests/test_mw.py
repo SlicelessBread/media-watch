@@ -157,3 +157,14 @@ def test_mw_metadata_error_keeps_fallback(monkeypatch, tmp_path, capsys):
     code, meta = run(capsys, "https://youtu.be/9FPFmlDNkso", "--workdir", tmp_path)
     assert code == 0 and meta["thumbnails"] == ["thumbs/hq1.jpg"]
     assert any("metadata unavailable" in h for h in meta["hints"])
+
+
+def test_mw_missing_sdk_exit_3(monkeypatch, tmp_path, capsys):
+    from media import MissingDep
+    _blocked(monkeypatch)
+
+    def no_sdk(u):
+        raise MissingDep("supadata SDK not installed")
+    monkeypatch.setattr(mw.remote, "supadata_metadata", no_sdk)
+    code, out = run(capsys, "https://youtu.be/9FPFmlDNkso", "--workdir", tmp_path)
+    assert code == 3 and "supadata" in out["error"]

@@ -1,8 +1,10 @@
 {
   "name": "media-watch",
-  "version": "0.1.0",
-  "description": "Let Claude watch and listen to any video, audio file or link: local Whisper transcript, keyframes, contact sheet and chapters. Blocked links (e.g. YouTube from cloud IPs) fall back to thumbnails + Supadata free-tier transcript.",
+  "version": "0.2.0",
+  "description": "Let Claude watch and listen to any video, audio file or link: local Whisper transcript, keyframes, contact sheet and chapters. Blocked links (e.g. YouTube from cloud IPs) fall back to thumbnails + a Supadata transcript via its Python SDK.",
+  "homepage": "https://github.com/SlicelessBread/media-watch",
+  "repository": "https://github.com/SlicelessBread/media-watch",
   "license": "MIT",
   "skills": "./skills",
-  "keywords": ["video", "audio", "transcript", "whisper", "keyframes", "chapters", "youtube"]
+  "keywords": ["video", "audio", "transcript", "whisper", "keyframes", "chapters", "youtube", "supadata"]
 }

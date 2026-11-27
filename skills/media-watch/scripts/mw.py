@@ -126,7 +126,7 @@ def run_remote(link: fetch.BlockedLink, wd: Path, args, meta: dict) -> None:
     except remote.RemoteError as e:
         md = {}
         meta["hints"].append(f"Supadata metadata unavailable: {e}")
-    meta["remote_metadata"] = {k: md.get(k) for k in ("title", "author", "stats", "createdAt") if k in md}
+    meta["remote_metadata"] = {k: md.get(k) for k in ("title", "author", "stats", "created_at") if k in md}
     meta["title"] = md.get("title") or meta.get("title")
     media_info = md.get("media") or {}
     if media_info.get("duration"):
@@ -202,7 +202,7 @@ def main(argv=None) -> int:
     except (fetch.FetchError, ValueError) as e:
         code, msg = EXIT_BAD, str(e)
     except (media.MissingDep, ImportError) as e:
-        code, msg = EXIT_DEP, f"{e}. Install: pip install faster-whisper==1.2.1 av==15.1.0 yt-dlp"
+        code, msg = EXIT_DEP, f"{e}. Install: pip install faster-whisper==1.2.1 av==15.1.0 yt-dlp supadata"
     except remote.AuthError as e:
         code, msg = EXIT_AUTH, str(e)
     except remote.QuotaError as e:
