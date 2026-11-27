@@ -23,6 +23,7 @@ Stdout is `meta.json`; stderr is progress. Don't read stderr unless it failed.
 | `--model medium` | Non-English or accuracy matters (≈1.5× audio length on CPU). Default `small` |
 | `--start MM:SS --end MM:SS` | Only part of a long video matters |
 | `--frames N` | Override frame budget (default 20/30/45/60 by length) |
+| `--width 1536` | Small on-screen text (code, UI, slides); default 960 |
 | `--no-audio` | Visuals only |
 | `--remote` | Skip the download attempt for a link you know is blocked |
 | `--ai-transcript` | **Only if the user agreed to spend credits** (see Credits) |
@@ -34,7 +35,7 @@ Stdout is `meta.json`; stderr is progress. Don't read stderr unless it failed.
 2. `sheet.jpg`: one image, every frame in order. Open single `frames/f_NNN.jpg`
    (timestamps in `meta.frames[].t`) only to zoom into a moment or read small text.
 3. `transcript.md` (paragraphs) or `transcript.txt` (`[MM:SS]` per segment, for citing).
-4. Blocked links: `thumbs/*.jpg` (YouTube's stills at about the start, 25%, 50% and 75%), `description.txt`,
+4. Blocked links: `thumbs/*.jpg` (YouTube: stills at about the start, 25%, 50% and 75%; other platforms: `cover.jpg`), `description.txt`,
    `description_chapters.json`.
 
 ## Write chapters.md (always, when there is a transcript or frames)

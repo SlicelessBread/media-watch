@@ -2,6 +2,7 @@
 
 [![Powered by Supadata](https://img.shields.io/badge/Powered%20by-Supadata-2ea44f)](https://supadata.ai)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
+[![tests](https://github.com/SlicelessBread/media-watch/actions/workflows/tests.yml/badge.svg)](https://github.com/SlicelessBread/media-watch/actions/workflows/tests.yml)
 
 A Claude plugin that lets Claude **watch and listen** to any video, audio file or link.
 
@@ -15,6 +16,7 @@ A Claude plugin that lets Claude **watch and listen** to any video, audio file o
   - YouTube's own thumbnails
   - the creator's chapters, read from the video description
   - a transcript from the [Supadata](https://supadata.ai) Python SDK
+  - the platform's cover image for TikTok, Instagram and X (no extra credits)
 
 Credit safety: the Supadata path asks for existing captions only, which costs 1 credit, plus 1 credit
 for metadata. It switches to AI transcription (about 2 credits per minute) only when you pass
@@ -24,14 +26,21 @@ for metadata. It switches to AI transcription (about 2 credits per minute) only 
 
 ## Install
 
-1. Build the plugin: `bash scripts/build_plugin.sh`. This writes `dist/media-watch.plugin`.
-2. Upload the `.plugin` in claude.ai (Customize → Plugins).
-3. Dependencies are installed on demand. The first time the skill runs in a session, it installs:
+Pick one:
+
+- **Claude Code:** run `/plugin marketplace add SlicelessBread/media-watch`, then `/plugin install media-watch@media-watch`.
+- **claude.ai:** download `media-watch.plugin` from the
+  [latest release](https://github.com/SlicelessBread/media-watch/releases/latest) and upload it in
+  Customize → Plugins. You can also build it yourself with `bash scripts/build_plugin.sh`.
+
+Then:
+
+1. Dependencies are installed on demand. The first time the skill runs in a session, it installs:
    ```bash
    pip install -q faster-whisper==1.2.1 av==15.1.0 yt-dlp supadata
    ```
    It also needs ffmpeg on PATH. `av` is pinned because newer PyAV breaks faster-whisper 1.2.1.
-4. Optional, for blocked links: create a free Supadata account. Then add the API key either way:
+2. Optional, for blocked links: create a free Supadata account. Then add the API key either way:
    - **Claude cloud sessions:** as a network secret for host `api.supadata.ai`, header `x-api-key`. The key never enters the container.
    - **Anywhere else:** in the `SUPADATA_API_KEY` environment variable.
 
@@ -43,7 +52,7 @@ CLI:
 
 ```bash
 python3 skills/media-watch/scripts/mw.py <path-or-url> [--lang it] [--model medium] \
-  [--start MM:SS --end MM:SS] [--frames N] [--no-audio] [--remote] [--ai-transcript]
+  [--start MM:SS --end MM:SS] [--frames N] [--width PX] [--no-audio] [--remote] [--ai-transcript]
 ```
 
 `meta.json` is printed on stdout, and every artifact lands in the workdir:

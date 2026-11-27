@@ -213,3 +213,35 @@ def test_status_found_in_context_401_is_auth(fake):
     fake(metadata=_implicit_http_error(401))
     with pytest.raises(remote.AuthError):
         remote.supadata_metadata(URL)
+
+
+class _Resp:
+    def __init__(self, data, ctype="image/jpeg"):
+        self._data, self.headers = data, __import__("email.message").message.Message()
+        self.headers["Content-Type"] = ctype
+
+    def read(self, n=-1):
+        return self._data if n < 0 else self._data[:n]
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def test_fetch_image_ok(monkeypatch, tmp_path):
+    monkeypatch.setattr(remote.urllib.request, "urlopen", lambda u, timeout=30: _Resp(b"j" * 5000))
+    assert remote.fetch_image("https://cdn.example/c.jpg", tmp_path / "t" / "cover.jpg")
+    assert (tmp_path / "t" / "cover.jpg").stat().st_size == 5000
+
+
+@pytest.mark.parametrize("url,resp", [
+    (None, None), ("http://insecure/c.jpg", None), ("file:///etc/passwd", None),
+    ("https://x/c.jpg", _Resp(b"<html>" * 1000, "text/html")),
+    ("https://x/c.jpg", _Resp(b"tiny")),
+])
+def test_fetch_image_rejects(monkeypatch, tmp_path, url, resp):
+    monkeypatch.setattr(remote.urllib.request, "urlopen", lambda u, timeout=30: resp)
+    assert remote.fetch_image(url, tmp_path / "cover.jpg") is None
+    assert not (tmp_path / "cover.jpg").exists()

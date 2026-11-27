@@ -84,8 +84,8 @@ def run_local(path: str, wd: Path, args, meta: dict) -> None:
     if info["has_video"]:
         n = args.frames or media.frame_budget((end or info["duration"]) - start)
         log(f"extracting {n} frames")
-        frames = media.extract_frames(path, wd / "frames", n, start=start, end=end,
-                                      duration=info["duration"])
+        frames = media.extract_frames(path, wd / "frames", n, width=args.width, start=start,
+                                      end=end, duration=info["duration"])
         meta["frames"] = [{"file": f"frames/{f}", "t": t} for f, t in frames]
         meta["sheet"] = media.contact_sheet(wd / "frames", wd / "sheet.jpg")
         cuts = [c for c in media.scene_cuts(path) if c >= start and (end is None or c <= end)]
@@ -131,6 +131,11 @@ def run_remote(link: fetch.BlockedLink, wd: Path, args, meta: dict) -> None:
     media_info = md.get("media") or {}
     if media_info.get("duration"):
         meta["probe"] = {"duration": media_info["duration"]}
+    if not meta["thumbnails"]:
+        cover = remote.fetch_image(media_info.get("thumbnail_url"), str(wd / "thumbs" / "cover.jpg"))
+        if cover:
+            meta["thumbnails"] = [str(Path(cover).relative_to(wd))]
+            meta["hints"].append("Only the platform's cover image is available, not keyframes.")
     desc = md.get("description") or ""
     if desc:
         (wd / "description.txt").write_text(desc, encoding="utf-8")
@@ -163,6 +168,8 @@ def main(argv=None) -> int:
     ap.add_argument("--model", default="small", help="whisper model: tiny|base|small|medium|large-v3")
     ap.add_argument("--lang", default=None, help="language code (it, en, ...) or auto")
     ap.add_argument("--frames", type=int, help="override frame budget")
+    ap.add_argument("--width", type=int, default=960,
+                    help="frame width in px (default 960; 1280-1920 for small on-screen text)")
     ap.add_argument("--start", type=parse_time)
     ap.add_argument("--end", type=parse_time)
     ap.add_argument("--no-audio", action="store_true")
@@ -170,6 +177,8 @@ def main(argv=None) -> int:
     ap.add_argument("--ai-transcript", action="store_true",
                     help="let Supadata AI-transcribe when no captions (~2 credits/min)")
     args = ap.parse_args(argv)
+    if not 160 <= args.width <= 3840:
+        ap.error("--width must be between 160 and 3840")
 
     wd = Path(args.workdir or Path(tempfile.gettempdir()) / f"mw-{slug(args.input)}")
     meta: dict = {"schema": 1, "input": args.input, "workdir": str(wd), "source": None,

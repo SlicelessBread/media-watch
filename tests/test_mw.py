@@ -168,3 +168,41 @@ def test_mw_missing_sdk_exit_3(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(mw.remote, "supadata_metadata", no_sdk)
     code, out = run(capsys, "https://youtu.be/9FPFmlDNkso", "--workdir", tmp_path)
     assert code == 3 and "supadata" in out["error"]
+
+
+def test_mw_width_flag(media, tmp_path, capsys):
+    code, meta = run(capsys, media["clip"], "--workdir", tmp_path, "--no-audio", "--frames", "1",
+                     "--width", "200")
+    assert code == 0
+    assert m_probe_width(tmp_path / "frames" / "f_001.jpg") == 200
+
+
+def m_probe_width(path):
+    import media as m
+    return m.probe(path)["width"]
+
+
+def test_mw_width_out_of_range(media, tmp_path):
+    with pytest.raises(SystemExit):
+        mw.main([str(media["clip"]), "--workdir", str(tmp_path), "--width", "50"])
+
+
+def test_mw_cover_for_non_youtube(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(mw.fetch, "resolve", lambda i, w: fetch.BlockedLink(
+        i, "tiktok", None, "blocked"))
+    monkeypatch.setattr(mw.remote, "supadata_metadata", lambda u: {
+        "title": "tt", "media": {"duration": 30, "thumbnail_url": "https://cdn.example/c.jpg"}})
+    seen = {}
+
+    def img(url, out):
+        from pathlib import Path
+        seen["url"] = url
+        Path(out).parent.mkdir(parents=True, exist_ok=True)
+        Path(out).write_bytes(b"x")
+        return out
+    monkeypatch.setattr(mw.remote, "fetch_image", img)
+    monkeypatch.setattr(mw.remote, "supadata_transcript",
+                        lambda u, lang=None, ai=False: {"segments": [], "language": None})
+    code, meta = run(capsys, "https://www.tiktok.com/@a/video/1", "--workdir", tmp_path)
+    assert code == 0 and meta["thumbnails"] == ["thumbs/cover.jpg"]
+    assert seen["url"] == "https://cdn.example/c.jpg"

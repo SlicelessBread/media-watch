@@ -1,0 +1,18 @@
+{
+  "name": "media-watch",
+  "metadata": {
+    "description": "Let Claude watch and listen to any video, audio file or link: transcript, keyframes, contact sheet and chapters."
+  },
+  "owner": {
+    "name": "SlicelessBread"
+  },
+  "plugins": [
+    {
+      "name": "media-watch",
+      "description": "Local Whisper transcript, keyframes, contact sheet, scene cuts and chapters for any video/audio file or link; blocked links fall back to thumbnails + a Supadata transcript.",
+      "source": "./",
+      "category": "productivity",
+      "homepage": "https://github.com/SlicelessBread/media-watch"
+    }
+  ]
+}

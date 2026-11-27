@@ -149,6 +149,28 @@ def fetch_thumbnails(video_id: str, outdir: str) -> list[str]:
     return saved
 
 
+MAX_IMAGE_BYTES = 10 * 1024 * 1024
+
+
+def fetch_image(url: str | None, out_path: str) -> str | None:
+    """Download one https image (e.g. a TikTok/Instagram cover). Best effort, no credits."""
+    if not url or not url.lower().startswith("https://"):
+        return None
+    try:
+        with urllib.request.urlopen(url, timeout=30) as resp:
+            if not (resp.headers.get_content_type() or "").startswith("image/"):
+                return None
+            data = resp.read(MAX_IMAGE_BYTES + 1)
+    except (OSError, http.client.HTTPException, ValueError):
+        return None
+    if len(data) <= 2000 or len(data) > MAX_IMAGE_BYTES:
+        return None
+    out = Path(out_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(data)
+    return str(out)
+
+
 def supadata_transcript(url: str, lang: str | None = None, ai: bool = False,
                         sleep=time.sleep) -> dict:
     """Return {language, segments:[{start,end,text}], available_langs, source}.
