@@ -1,0 +1,109 @@
+import json
+import sys
+
+import pytest
+
+import fetch
+import mw
+import remote
+
+
+def run(capsys, *argv):
+    code = mw.main([str(a) for a in argv])
+    out = capsys.readouterr().out
+    return code, json.loads(out)
+
+
+@pytest.mark.slow
+def test_mw_audio_only(media, tmp_path, capsys):
+    code, meta = run(capsys, media["tone"], "--workdir", tmp_path, "--model", "tiny")
+    assert code == 0
+    assert meta["frames"] == [] and meta["sheet"] is None
+    assert meta["probe"]["has_video"] is False
+    assert meta["transcript"] is not None and (tmp_path / "transcript.md").exists()
+
+
+def test_mw_silent_video(media, tmp_path, capsys):
+    code, meta = run(capsys, media["silent"], "--workdir", tmp_path)
+    assert code == 0
+    assert len(meta["frames"]) == 20 and meta["sheet"]
+    assert meta["transcript"] is None and "silent" in meta["skipped_audio_reason"]
+    assert json.loads((tmp_path / "meta.json").read_text())["schema"] == 1
+
+
+def test_mw_path_with_spaces(media, tmp_path, capsys):
+    code, meta = run(capsys, media["spaced"], "--workdir", tmp_path / "w d", "--no-audio", "--frames", "4")
+    assert code == 0 and len(meta["frames"]) == 4
+    assert meta["skipped_audio_reason"] == "--no-audio"
+
+
+def test_mw_window(media, tmp_path, capsys):
+    code, meta = run(capsys, media["clip"], "--workdir", tmp_path, "--no-audio",
+                     "--frames", "4", "--start", "0:04", "--end", "0:08")
+    assert code == 0 and all(4 <= f["t"] <= 8 for f in meta["frames"])
+
+
+def test_mw_missing_file_exit_2(tmp_path, capsys):
+    code, out = run(capsys, tmp_path / "nope.mp4", "--workdir", tmp_path)
+    assert code == 2 and "not found" in out["error"]
+
+
+def _blocked(monkeypatch):
+    monkeypatch.setattr(mw.fetch, "resolve", lambda i, w: fetch.BlockedLink(
+        i, "youtube", "9FPFmlDNkso", "Sign in to confirm you're not a bot"))
+
+    def thumbs(vid, outdir):
+        from pathlib import Path
+        Path(outdir).mkdir(parents=True, exist_ok=True)
+        p = Path(outdir) / "hq1.jpg"
+        p.write_bytes(b"x")
+        return [str(p)]
+    monkeypatch.setattr(mw.remote, "fetch_thumbnails", thumbs)
+    monkeypatch.setattr(mw.remote, "supadata_metadata", lambda u: {
+        "title": "Questo Agente AI", "description": "0:00 Intro\n2:10 Demo", "media": {"duration": 600}})
+
+
+def test_mw_blocked_link_no_captions(monkeypatch, tmp_path, capsys):
+    _blocked(monkeypatch)
+    monkeypatch.setattr(mw.remote, "supadata_transcript",
+                        lambda u, lang=None, ai=False: {"segments": [], "language": None})
+    code, meta = run(capsys, "https://youtu.be/9FPFmlDNkso", "--workdir", tmp_path)
+    assert code == 0 and meta["source"] == "remote"
+    assert meta["thumbnails"] == ["thumbs/hq1.jpg"]
+    assert [c["title"] for c in meta["description_chapters"]] == ["Intro", "Demo"]
+    assert meta["transcript"] is None
+    assert any("--ai-transcript" in h and "2 credits" in h for h in meta["hints"])
+
+
+def test_mw_blocked_link_with_captions(monkeypatch, tmp_path, capsys):
+    _blocked(monkeypatch)
+    seen = {}
+
+    def tr(u, lang=None, ai=False):
+        seen["ai"] = ai
+        return {"segments": [{"start": 0, "end": 2, "text": "Ciao"}], "language": "it",
+                "source": "supadata-captions"}
+    monkeypatch.setattr(mw.remote, "supadata_transcript", tr)
+    code, meta = run(capsys, "https://youtu.be/9FPFmlDNkso", "--workdir", tmp_path)
+    assert code == 0 and seen["ai"] is False
+    assert meta["transcript"]["source"] == "supadata-captions"
+    assert "[00:00] Ciao" in (tmp_path / "transcript.txt").read_text()
+
+
+def test_mw_quota_exit_5(monkeypatch, tmp_path, capsys):
+    _blocked(monkeypatch)
+
+    def boom(u):
+        raise remote.QuotaError("Supadata free quota used up; resets monthly.")
+    monkeypatch.setattr(mw.remote, "supadata_metadata", boom)
+    code, out = run(capsys, "https://youtu.be/9FPFmlDNkso", "--workdir", tmp_path)
+    assert code == 5 and "resets monthly" in out["error"]
+
+
+def test_mw_cli_subprocess(media, tmp_path):
+    import subprocess
+    script = mw.__file__
+    r = subprocess.run([sys.executable, script, str(media["spaced"]), "--workdir", str(tmp_path),
+                        "--no-audio", "--frames", "3"], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert len(json.loads(r.stdout)["frames"]) == 3
