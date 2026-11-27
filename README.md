@@ -83,3 +83,8 @@ Design notes: [docs/design.md](docs/design.md).
 ## License
 
 MIT, see [LICENSE](LICENSE).
+
+## Releasing
+
+Bump `version` in `.claude-plugin/plugin.json` (and update `.github/release-notes.md`), then push to `main`.
+The `release` workflow builds `media-watch.plugin` and publishes `v<version>` if it doesn't exist yet.

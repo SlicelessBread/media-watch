@@ -1,26 +1,46 @@
 name: release
 
+# Publishes v<plugin.json version> with dist/media-watch.plugin attached whenever
+# main gets a version that has no release yet. Bump the version to release.
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths:
+      - .claude-plugin/plugin.json
+      - .github/workflows/release.yml
+      - .github/release-notes.md
 
 permissions:
   contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Check tag matches plugin version
-        run: |
-          v=$(python3 -c "import json;print(json.load(open('.claude-plugin/plugin.json'))['version'])")
-          test "v$v" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME != plugin.json v$v"; exit 1; }
-      - name: Build plugin
-        run: bash scripts/build_plugin.sh
-      - name: Publish release
+      - name: Resolve version
+        id: v
+        run: echo "tag=v$(python3 -c "import json;print(json.load(open('.claude-plugin/plugin.json'))['version'])")" >> "$GITHUB_OUTPUT"
+      - name: Skip if already released
+        id: exists
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/media-watch.plugin \
-            --title "media-watch ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md
+          if gh release view "${{ steps.v.outputs.tag }}" >/dev/null 2>&1; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"; echo "${{ steps.v.outputs.tag }} already released"
+          fi
+      - name: Build plugin
+        if: steps.exists.outputs.skip != 'true'
+        run: bash scripts/build_plugin.sh
+      - name: Publish release
+        if: steps.exists.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.v.outputs.tag }}
+        run: |
+          gh release create "$TAG" dist/media-watch.plugin --target "$GITHUB_SHA" \
+            --title "media-watch ${TAG#v}" --notes-file .github/release-notes.md
