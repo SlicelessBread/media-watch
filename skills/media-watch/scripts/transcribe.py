@@ -3,9 +3,7 @@ from __future__ import annotations
 
 import sys
 
-
-class MissingDep(RuntimeError):
-    pass
+from media import MissingDep
 
 
 def transcribe(wav: str, model: str = "small", lang: str | None = None,

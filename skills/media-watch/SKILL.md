@@ -69,5 +69,14 @@ The free plan has 100 credits/month and no card, so it cannot charge.
 
 0 ok · 2 bad input/download failed · 3 missing dependency · 4 Supadata auth · 5 Supadata quota · 6 IO
 
-Missing deps (exit 3): `pip install faster-whisper==1.2.1 av==15.1.0 yt-dlp` (ffmpeg
-must be on PATH). The `av` pin matters: newer PyAV breaks faster-whisper 1.2.1.
+## Dependencies (installed on demand, not per session)
+
+Dependencies are deliberately not preinstalled. On exit 3, install once in this session
+and re-run the same command (once; if it fails again, report the error):
+
+```bash
+pip install -q faster-whisper==1.2.1 av==15.1.0 yt-dlp
+```
+
+ffmpeg must be on PATH. The `av` pin matters: newer PyAV breaks faster-whisper 1.2.1.
+The first transcription also downloads the Whisper model (~0.5 GB small, ~1.5 GB medium).

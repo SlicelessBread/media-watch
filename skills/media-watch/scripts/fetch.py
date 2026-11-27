@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from media import MissingDep
+
 YTDLP_FORMAT = "bv*[height<=720]+ba/b[height<=720]/b"
 BLOCK_PATTERNS = re.compile(
     r"confirm you.?re not a bot|sign in|login required|http error 403|forbidden|"
@@ -77,7 +79,7 @@ def resolve(inp: str, workdir: str, timeout: int = 600) -> Local | BlockedLink:
 
     ytdlp = shutil.which("yt-dlp")
     if not ytdlp:
-        raise FetchError("yt-dlp not installed: pip install yt-dlp")
+        raise MissingDep("yt-dlp not installed")
     dl = Path(workdir) / "download"
     dl.mkdir(parents=True, exist_ok=True)
     r = subprocess.run(

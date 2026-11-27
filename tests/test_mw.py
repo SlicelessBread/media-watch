@@ -100,6 +100,25 @@ def test_mw_quota_exit_5(monkeypatch, tmp_path, capsys):
     assert code == 5 and "resets monthly" in out["error"]
 
 
+def test_mw_missing_ytdlp_exit_3(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(fetch.shutil, "which", lambda b: None)
+    code, out = run(capsys, "https://vimeo.com/1", "--workdir", tmp_path)
+    assert code == 3 and "pip install" in out["error"]
+
+
+def test_mw_missing_whisper_exit_3(monkeypatch, media, tmp_path, capsys):
+    import builtins
+    real = builtins.__import__
+
+    def fake(name, *a, **k):
+        if name == "faster_whisper":
+            raise ImportError("no faster_whisper")
+        return real(name, *a, **k)
+    monkeypatch.setattr(builtins, "__import__", fake)
+    code, out = run(capsys, media["clip"], "--workdir", tmp_path, "--frames", "2")
+    assert code == 3 and "faster-whisper" in out["error"]
+
+
 def test_mw_cli_subprocess(media, tmp_path):
     import subprocess
     script = mw.__file__
