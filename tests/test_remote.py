@@ -76,3 +76,20 @@ def test_parse_chapters_valid():
 @pytest.mark.parametrize("desc", ["0:00 Only one", "0:30 A\n1:00 B", "", None, "0:00 A\n5:00 B\n2:00 C"])
 def test_parse_chapters_rejects(desc):
     assert remote.parse_description_chapters(desc) == []
+
+
+def test_get_network_error_is_remote_error(monkeypatch):
+    import http.client
+
+    def boom(*a, **k):
+        raise http.client.RemoteDisconnected("closed")
+    monkeypatch.setattr(remote.urllib.request, "urlopen", boom)
+    with pytest.raises(remote.RemoteError, match="network error"):
+        remote.supadata_metadata("https://youtu.be/9FPFmlDNkso")
+
+
+def test_thumbnails_survive_connection_reset(monkeypatch, tmp_path):
+    def boom(*a, **k):
+        raise ConnectionResetError("reset")
+    monkeypatch.setattr(remote.urllib.request, "urlopen", boom)
+    assert remote.fetch_thumbnails("9FPFmlDNkso", tmp_path) == []

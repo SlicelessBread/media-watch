@@ -126,3 +126,34 @@ def test_mw_cli_subprocess(media, tmp_path):
                         "--no-audio", "--frames", "3"], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     assert len(json.loads(r.stdout)["frames"]) == 3
+
+
+def test_mw_rerun_clears_stale_frames(media, tmp_path, capsys):
+    run(capsys, media["clip"], "--workdir", tmp_path, "--no-audio", "--frames", "6")
+    code, meta = run(capsys, media["clip"], "--workdir", tmp_path, "--no-audio", "--frames", "3")
+    assert code == 0
+    assert sorted(p.name for p in (tmp_path / "frames").iterdir()) == ["f_001.jpg", "f_002.jpg", "f_003.jpg"]
+
+
+def test_mw_never_clears_foreign_folder(media, tmp_path, capsys):
+    (tmp_path / "chapters.md").write_text("mine")
+    run(capsys, media["clip"], "--workdir", tmp_path, "--no-audio", "--frames", "2")
+    assert (tmp_path / "chapters.md").read_text() == "mine"
+
+
+def test_slug_distinguishes_same_stem(tmp_path):
+    assert mw.slug(str(tmp_path / "a" / "clip.mp4")) != mw.slug(str(tmp_path / "b" / "clip.mp4"))
+    assert mw.slug("https://youtu.be/9FPFmlDNkso").startswith("9fpfmldnkso-")
+
+
+def test_mw_metadata_error_keeps_fallback(monkeypatch, tmp_path, capsys):
+    _blocked(monkeypatch)
+
+    def bad(u):
+        raise remote.RemoteError("Supadata HTTP 404: not found")
+    monkeypatch.setattr(mw.remote, "supadata_metadata", bad)
+    monkeypatch.setattr(mw.remote, "supadata_transcript",
+                        lambda u, lang=None, ai=False: {"segments": [], "language": None})
+    code, meta = run(capsys, "https://youtu.be/9FPFmlDNkso", "--workdir", tmp_path)
+    assert code == 0 and meta["thumbnails"] == ["thumbs/hq1.jpg"]
+    assert any("metadata unavailable" in h for h in meta["hints"])

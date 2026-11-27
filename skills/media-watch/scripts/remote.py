@@ -5,6 +5,7 @@ so requests here carry a placeholder header. Set SUPADATA_API_KEY to override lo
 """
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import re
@@ -41,6 +42,8 @@ def _get(url: str, timeout: int = 60) -> tuple[int, bytes]:
             return resp.status, resp.read()
     except urllib.error.HTTPError as e:
         return e.code, e.read() or b""
+    except (urllib.error.URLError, OSError, http.client.HTTPException) as e:
+        raise RemoteError(f"network error talking to Supadata: {e}") from e
 
 
 def _check(status: int, body: bytes) -> dict:
@@ -67,7 +70,7 @@ def fetch_thumbnails(video_id: str, outdir: str) -> list[str]:
         try:
             with urllib.request.urlopen(url, timeout=30) as resp:
                 data = resp.read()
-        except (urllib.error.URLError, TimeoutError):
+        except (OSError, http.client.HTTPException):  # URLError is an OSError
             continue
         if len(data) > 2000:  # YouTube serves a tiny grey placeholder for missing sizes
             p = out / f"{name}.jpg"

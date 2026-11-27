@@ -7,8 +7,11 @@ Exit codes: 0 ok, 2 bad input, 3 missing dependency, 4 Supadata auth, 5 Supadata
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -42,8 +45,32 @@ def parse_time(s: str | None) -> float | None:
 def slug(inp: str) -> str:
     vid = fetch.youtube_id(inp) if fetch.is_url(inp) else None
     base = vid or (Path(inp).stem if not fetch.is_url(inp) else inp.rstrip("/").split("/")[-1])
-    s = re.sub(r"[^A-Za-z0-9_-]+", "-", base).strip("-").lower()[:40]
-    return s or "media"
+    s = re.sub(r"[^A-Za-z0-9_-]+", "-", base).strip("-").lower()[:40] or "media"
+    key = inp if fetch.is_url(inp) else str(Path(inp).expanduser().resolve())
+    return f"{s}-{hashlib.sha1(key.encode()).hexdigest()[:6]}"
+
+
+STALE = ["frames", "thumbs", "sheet.jpg", "scenes.json", "audio.wav", "transcript.json",
+         "transcript.txt", "transcript.md", "description.txt", "description_chapters.json",
+         "chapters.md", "meta.json"]
+
+
+def clear_outputs(wd: Path) -> None:
+    """Remove outputs of a previous mw run so nothing stale mixes into this one.
+
+    Only acts on a workdir that holds a media-watch meta.json, never on arbitrary folders.
+    """
+    try:
+        if json.loads((wd / "meta.json").read_text()).get("schema") != 1:
+            return
+    except (OSError, ValueError, AttributeError):
+        return
+    for name in STALE:
+        p = wd / name
+        if p.is_dir():
+            shutil.rmtree(p)
+        elif p.exists():
+            p.unlink()
 
 
 def run_local(path: str, wd: Path, args, meta: dict) -> None:
@@ -94,7 +121,11 @@ def run_remote(link: fetch.BlockedLink, wd: Path, args, meta: dict) -> None:
         meta["hints"].append("Thumbnails are YouTube's auto-picked stills (~start, 25%, 50%, 75%), not true keyframes.")
 
     log("Supadata metadata (1 credit)")
-    md = remote.supadata_metadata(link.url)
+    try:
+        md = remote.supadata_metadata(link.url)
+    except remote.RemoteError as e:
+        md = {}
+        meta["hints"].append(f"Supadata metadata unavailable: {e}")
     meta["remote_metadata"] = {k: md.get(k) for k in ("title", "author", "stats", "createdAt") if k in md}
     meta["title"] = md.get("title") or meta.get("title")
     media_info = md.get("media") or {}
@@ -147,6 +178,7 @@ def main(argv=None) -> int:
                   "description_chapters": [], "hints": []}
     try:
         wd.mkdir(parents=True, exist_ok=True)
+        clear_outputs(wd)
         if args.remote:
             if not fetch.is_url(args.input):
                 raise fetch.FetchError("--remote needs a URL")
@@ -177,7 +209,7 @@ def main(argv=None) -> int:
         code, msg = EXIT_QUOTA, str(e)
     except remote.RemoteError as e:
         code, msg = EXIT_BAD, str(e)
-    except OSError as e:
+    except (OSError, subprocess.SubprocessError) as e:
         code, msg = EXIT_IO, str(e)
     log(f"error: {msg}")
     print(json.dumps({"error": msg, "exit_code": code, "workdir": str(wd)}))

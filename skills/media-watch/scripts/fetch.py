@@ -82,11 +82,15 @@ def resolve(inp: str, workdir: str, timeout: int = 600) -> Local | BlockedLink:
         raise MissingDep("yt-dlp not installed")
     dl = Path(workdir) / "download"
     dl.mkdir(parents=True, exist_ok=True)
-    r = subprocess.run(
-        [ytdlp, "--no-playlist", "--no-progress", "-f", YTDLP_FORMAT,
-         "--merge-output-format", "mp4", "-o", str(dl / "%(id)s.%(ext)s"),
-         "--print", "after_move:filepath", "--print", "before_dl:title", inp],
-        capture_output=True, text=True, timeout=timeout)
+    try:
+        r = subprocess.run(
+            [ytdlp, "--no-playlist", "--no-progress", "-f", YTDLP_FORMAT,
+             "--merge-output-format", "mp4", "-o", str(dl / "%(id)s.%(ext)s"),
+             "--print", "after_move:filepath", "--print", "before_dl:title", inp],
+            capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return BlockedLink(inp, platform_of(inp), youtube_id(inp),
+                           f"download timed out after {timeout}s")
     lines = [ln for ln in r.stdout.splitlines() if ln.strip()]
     if r.returncode == 0 and lines and Path(lines[-1]).is_file():
         return Local(lines[-1], source="download", title=lines[0] if len(lines) > 1 else None)

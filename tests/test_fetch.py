@@ -55,3 +55,13 @@ def test_resolve_download_ok(monkeypatch, tmp_path, media):
     monkeypatch.setattr(fetch.subprocess, "run", _stub_run(0, stdout=f"My Title\n{media['clip']}\n"))
     r = fetch.resolve("https://vimeo.com/1", tmp_path)
     assert isinstance(r, fetch.Local) and r.source == "download" and r.title == "My Title"
+
+
+def test_resolve_timeout_is_blocked(monkeypatch, tmp_path):
+    monkeypatch.setattr(fetch.shutil, "which", lambda b: "/usr/bin/yt-dlp")
+
+    def slow(cmd, **kw):
+        raise subprocess.TimeoutExpired(cmd, kw.get("timeout"))
+    monkeypatch.setattr(fetch.subprocess, "run", slow)
+    r = fetch.resolve("https://youtu.be/9FPFmlDNkso", tmp_path, timeout=5)
+    assert isinstance(r, fetch.BlockedLink) and "timed out" in r.reason
