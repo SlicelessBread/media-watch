@@ -43,6 +43,7 @@ Then:
 2. Optional, for blocked links: create a free Supadata account. Then add the API key either way:
    - **Claude cloud sessions:** as a network secret for host `api.supadata.ai`, header `x-api-key`. The key never enters the container.
    - **Anywhere else:** in the `SUPADATA_API_KEY` environment variable.
+   - **Or connect the [Supadata MCP](https://supadata.ai)**: the skill falls back to it when the script can't reach Supadata (always with `mode: "native"`).
 
 ## Use
 

@@ -68,6 +68,31 @@ The free plan has 100 credits/month and no card, so it cannot charge.
   for host `api.supadata.ai`, header `x-api-key` (never paste it in chat); outside
   Claude cloud, set the `SUPADATA_API_KEY` environment variable.
 
+## Fallback: Supadata MCP
+
+Use this only when the `mcp__Supadata__*` tools are available **and** the script could not
+reach Supadata. That happens in three cases:
+- **Exit 4.** Common in sandboxes without the key.
+- **Exit 3 because the `supadata` SDK is missing**, and it cannot be installed.
+- **Supadata network error.** Either exit 2 with a Supadata/network error, or a
+  `skipped_audio_reason` that is a connection error rather than "no captions".
+
+Do **not** use it on exit 5: the MCP spends the same monthly quota.
+
+1. Skip metadata if `meta.json` already has a title. Otherwise call
+   `supadata_metadata(url)` and save the description to `<workdir>/description.txt`.
+2. Call `supadata_transcript(url, lang, mode: "native", text: false, chunkSize: 500)`.
+   `text: false` keeps the timestamps; `offset` is in milliseconds. **Always pass `mode`.** The
+   tool's default is `"auto"`, which silently falls back to AI transcription at about
+   2 credits per minute. Use `"auto"` only with the user's consent, the same rule as
+   `--ai-transcript`.
+3. If it returns a `jobId`, poll `supadata_check_transcript_status(id)` every few seconds,
+   for up to about 5 minutes.
+4. Write `<workdir>/transcript.md` as paragraphs that start with `[MM:SS]`, one roughly
+   every 30 s. Then read as usual: thumbnails from the workdir (the script fetches them before
+   Supadata), then the transcript. Then write chapters.md.
+5. No transcript: say so. Offer AI mode with its credit cost, or ask for the file instead.
+
 ## Exit codes
 
 0 ok · 2 bad input/download failed · 3 missing dependency · 4 Supadata auth · 5 Supadata quota · 6 IO

@@ -5,8 +5,4 @@ Let Claude watch and listen to any video, audio file or link: transcript, keyfra
 - claude.ai: upload `media-watch.plugin` (below) in Customize → Plugins
 
 **In this release**
-- Supadata calls go through the official Python SDK. The mode is always explicit: captions only unless `--ai-transcript`.
-- Rate limits (429) are retried once. Quota errors stop with exit code 5.
-- Blocked TikTok, Instagram and X links get the platform's cover image, at no extra credit.
-- New `--width` flag for small on-screen text. Frames are never upscaled beyond the source.
-- CI runs on Python 3.10 and 3.13.
+- Supadata MCP fallback: when the script can't reach Supadata (no key, SDK missing or network blocked, as in the claude.ai sandbox) and the Supadata MCP is connected, the skill gets the transcript through the MCP. It always passes `mode: "native"`, so it never spends AI credits without asking.
