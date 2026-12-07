@@ -1,8 +1,8 @@
 # media-watch
 
-[![Powered by Supadata](https://img.shields.io/badge/Powered%20by-Supadata-2ea44f)](https://supadata.ai)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 [![tests](https://github.com/SlicelessBread/media-watch/actions/workflows/tests.yml/badge.svg)](https://github.com/SlicelessBread/media-watch/actions/workflows/tests.yml)
+<a href="https://supadata.ai/r/XG1MK5GZ" rel="sponsored" target="_blank"><img src="https://supadata.ai/badge/powered-by-supadata-dark-small.svg" alt="Powered by Supadata" width="193" height="30" /></a>
 
 A Claude plugin that lets Claude **watch and listen** to any video, audio file or link.
 
