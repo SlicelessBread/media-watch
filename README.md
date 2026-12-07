@@ -75,6 +75,7 @@ Exit codes:
 ## Develop
 
 ```bash
+pip install -r requirements.txt pytest   # plus ffmpeg on PATH
 python3 -m pytest            # all tests (Whisper "slow" tests download the tiny model)
 python3 -m pytest -m "not slow"
 ```

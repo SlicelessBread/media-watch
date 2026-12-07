@@ -1,0 +1,4 @@
+faster-whisper==1.2.1
+av==15.1.0
+yt-dlp
+supadata>=1.6.0
